@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JSDoc: Source: client/src/App.jsx</title>
+
+    <script src="scripts/prettify/prettify.js"> </script>
+    <script src="scripts/prettify/lang-css.js"> </script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify-tomorrow.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc-default.css">
+</head>
+
+<body>
+
+<div id="main">
+
+    <h1 class="page-title">Source: client/src/App.jsx</h1>
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>/**
+ * @file Main application shell for Take A Break.
+ * @brief Configures routing, authentication guards, and global UI state.
+ */
+import { useState, useEffect } from "react";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
+import Account from "./pages/Account";
+import Settings from "./pages/Settings";
+import Dashboard from "./pages/Dashboard";
+import Insights from "./pages/Insights";
+import AddChallenge from "./pages/AddChallenge";
+import Header from "./components/Header";
+import Footer from "./components/Footer";
+import { useAuth0 } from "@auth0/auth0-react";
+
+/**
+ * @brief Custom wrapper to protect routes from unauthenticated users.
+ * @param {Object} props Component props containing children.
+ * @param {React.ReactNode} props.children Child components to render when authenticated.
+ */
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, isLoading } = useAuth0();
+
+  if (isLoading) {
+    return (
+      &lt;div
+        className="container"
+        style={{ padding: "2rem", textAlign: "center" }}
+      >
+        Checking authentication...
+      &lt;/div>
+    );
+  }
+
+  return isAuthenticated ? children : &lt;Navigate to="/account" replace />;
+}
+
+/**
+ * @brief Root application component.
+ * @returns {JSX.Element} The application layout and route structure.
+ */
+function App() {
+  const [seconds, setSeconds] = useState(1800);
+  const [sessionLength, setSessionLength] = useState(1800);
+  const [isRunning, setIsRunning] = useState(false);
+  const [challengeDifficulty, setChallengeDifficulty] = useState("medium");
+  const [challengeCategories, setChallengeCategories] = useState([]);
+  const [dark, setDark] = useState(true); // Global theme state
+  const [hasConfigured, setHasConfigured] = useState(true);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  const { isLoading, error, isAuthenticated, user } = useAuth0();
+  const apiBaseUrl = import.meta.env.VITE_API_URL || "";
+
+  useEffect(() => {
+    const syncUserToDatabase = async () => {
+      if (!isAuthenticated || !user?.sub) return;
+
+      try {
+        await fetch(`${apiBaseUrl}/api/users/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            auth0Id: user.sub,
+            email: user.email,
+            name: user.name,
+          }),
+        });
+
+        const res = await fetch(
+          `${apiBaseUrl}/api/users/preferences?auth0Id=${encodeURIComponent(user.sub)}`,
+        );
+        const data = await res.json();
+
+        if (data.user) {
+          // set saved preferences here
+          console.log("Fetched user preferences:", data.user);
+          setSessionLength(data.user.session_length_minutes ?? 1800);
+          setSeconds(data.user.session_length_minutes ?? 1800);
+          setChallengeDifficulty(data.user.challenge_difficulty ?? "medium");
+          setChallengeCategories(data.user.preferred_challenge_types ?? []);
+        }
+      } catch (err) {
+        console.error("Failed to sync Auth0 user to backend:", err);
+      }
+    };
+
+    syncUserToDatabase();
+  }, [isAuthenticated, user]);
+
+  // Timer side-effect logic (moved safely away from early returns)
+  useEffect(() => {
+    let interval;
+    if (isRunning &amp;&amp; seconds > 0) {
+      interval = setInterval(() => {
+        setSeconds((prev) => prev - 1);
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [isRunning, seconds]);
+
+  if (isLoading) {
+    return (
+      &lt;div
+        className="container"
+        style={{ padding: "2rem", textAlign: "center" }}
+      >
+        Initializing application...
+      &lt;/div>
+    );
+  }
+
+  if (error) {
+    return (
+      &lt;div className="container" style={{ padding: "2rem", color: "red" }}>
+        Authentication Error: {error.message}
+      &lt;/div>
+    );
+  }
+
+  return (
+    &lt;div className={`app-wrapper ${dark ? "dark" : "light"}`}>
+      &lt;Router>
+        &lt;Header dark={dark} setDark={setDark} />
+
+        &lt;Routes>
+          &lt;Route
+            path="/"
+            element={
+              !hasConfigured ? (
+                &lt;Navigate to="/settings" replace />
+              ) : (
+                &lt;Navigate to="/dashboard" replace />
+              )
+            }
+          />
+
+          {/* Public authentication landing page */}
+          &lt;Route path="/account" element={&lt;Account dark={dark} />} />
+
+          {/* Protected Routes - Wrapping these ensures users must log in first */}
+          &lt;Route
+            path="/settings"
+            element={
+              &lt;ProtectedRoute>
+                &lt;Settings
+                  seconds={seconds}
+                  setSeconds={setSeconds}
+                  setSessionLength={setSessionLength}
+                  userId={user?.sub}
+                />
+              &lt;/ProtectedRoute>
+            }
+          />
+
+          &lt;Route
+            path="/insights"
+            element={
+              &lt;ProtectedRoute>
+                &lt;Insights dark={dark} />
+              &lt;/ProtectedRoute>
+            }
+          />
+
+          &lt;Route
+            path="/dashboard"
+            element={
+              &lt;ProtectedRoute>
+                &lt;Dashboard
+                  dark={dark}
+                  seconds={seconds}
+                  time={seconds}
+                  isRunning={isRunning}
+                  setIsRunning={setIsRunning}
+                  setSeconds={setSeconds}
+                  sessionLength={sessionLength}
+                  challengeDifficulty={challengeDifficulty}
+                  challengeCategories={challengeCategories}
+                  onOpenSettings={() => setShowSettingsModal(true)}
+                />
+              &lt;/ProtectedRoute>
+            }
+          />
+
+          &lt;Route path="/addchallenge" element={&lt;AddChallenge userId={user?.sub} />} />
+
+          &lt;Route path="*" element={&lt;Navigate to="/account" replace />} />
+        &lt;/Routes>
+
+        &lt;Footer dark={dark} />
+
+        {showSettingsModal &amp;&amp; (
+          &lt;Settings
+            seconds={seconds}
+            sessionLength={sessionLength}
+            setSeconds={setSeconds}
+            setSessionLength={setSessionLength}
+            setIsRunning={setIsRunning}
+            challengeDifficulty={challengeDifficulty}
+            setChallengeDifficulty={setChallengeDifficulty}
+            challengeCategories={challengeCategories}
+            setChallengeCategories={setChallengeCategories}
+            isModal={true}
+            onClose={() => setShowSettingsModal(false)}
+            onSave={() => {
+              setHasConfigured(true);
+              setShowSettingsModal(false);
+            }}
+            userId={user?.sub}
+          />
+        )}
+      &lt;/Router>
+    &lt;/div>
+  );
+}
+
+export default App;
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+</div>
+
+<nav>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#App">App</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
+</nav>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Thu Jul 23 2026 17:05:40 GMT-0500 (Central Daylight Time)
+</footer>
+
+<script> prettyPrint(); </script>
+<script src="scripts/linenumber.js"> </script>
+</body>
+</html>
