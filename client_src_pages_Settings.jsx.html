@@ -62,7 +62,7 @@ export default function Settings({
   sessionLength,
   setSeconds,
   setSessionLength,
-  setIsRunning,
+  isRunning,
   challengeDifficulty = "medium",
   setChallengeDifficulty,
   challengeCategories = [],
@@ -104,6 +104,17 @@ export default function Settings({
    */
   const syncPreferencesToDB = async () => {
     try {
+      const userResponse = await fetch(
+        `${apiBaseUrl}/api/users/preferences?auth0Id=${encodeURIComponent(userId || "")}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+      );
+      const userData = await userResponse.json();
+
       await fetch(`${apiBaseUrl}/api/users/preferences`, {
         method: "PUT",
         headers: {
@@ -115,6 +126,8 @@ export default function Settings({
           sessionLengthMinutes: sessionTime * 60,
           challengeDifficulty: difficulty,
           preferredChallengeTypes: categories,
+          xp: userData.user?.xp ?? 0,
+          challengesCompleted: userData.user?.challenges_completed ?? 0,
         }),
       });
     } catch (error) {
@@ -130,13 +143,35 @@ export default function Settings({
   const handleSave = (e) => {
     e.preventDefault();
     const nextSeconds = sessionTime * 60;
-    setSeconds(nextSeconds);
     setSessionLength(nextSeconds);
-    setIsRunning?.(false);
+    if (!isRunning) {
+      setSeconds(nextSeconds);
+    }
     setChallengeDifficulty?.(difficulty);
     setChallengeCategories?.(categories);
     syncPreferencesToDB();
     if (onSave) onSave();
+  };
+
+  const categoryOptions = [
+    "Scavenger Hunt",
+    "Brain Teaser",
+    "Get Outside",
+    "Exercise",
+    "Stretch",
+    "Chores",
+  ];
+
+  const handleCategoryChange = (category) => {
+    setCategories((currentCategories) => {
+      if (currentCategories.includes(category)) {
+        return currentCategories.filter(
+          (currentCategory) => currentCategory !== category,
+        );
+      }
+
+      return [...currentCategories, category];
+    });
   };
 
   const content = (
@@ -179,30 +214,25 @@ export default function Settings({
 
       {/* Handling multiple selection for challenge categories */}
       &lt;div>
-        &lt;label htmlFor="categories">Challenge Categories&lt;/label>
+        &lt;label>Challenge Categories&lt;/label>
 
-        &lt;select
-          className="select"
-          id="categories"
-          name="categories"
-          multiple
-          value={categories}
-          onChange={(e) => {
-            const selectedCategories = Array.from(
-              e.target.selectedOptions,
-              (option) => option.value,
-            );
-
-            setCategories(selectedCategories);
-          }}
-        >
-          &lt;option value="hunt">Scavenger Hunt&lt;/option>
-          &lt;option value="brain">Brain Teaser&lt;/option>
-          &lt;option value="outside">Get Outside&lt;/option>
-          &lt;option value="exercise">Exercise&lt;/option>
-          &lt;option value="stretch">Stretch&lt;/option>
-          &lt;option value="chores">Chores&lt;/option>
-        &lt;/select>
+        {categoryOptions.map((category) => (
+          &lt;label
+            key={category}
+            style={{
+              display: "block",
+              color: "var(--accent)",
+              marginTop: "0.5rem",
+            }}
+          >
+            &lt;input
+              type="checkbox"
+              checked={categories.includes(category)}
+              onChange={() => handleCategoryChange(category)}
+            />{" "}
+            {category}
+          &lt;/label>
+        ))}
       &lt;/div>
 
       &lt;div className="button-row">
@@ -224,7 +254,8 @@ export default function Settings({
   ) : (
     &lt;div className="container">{content}&lt;/div>
   );
-}</code></pre>
+}
+</code></pre>
         </article>
     </section>
 
@@ -234,13 +265,13 @@ export default function Settings({
 </div>
 
 <nav>
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#App">App</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#AddChallenge">AddChallenge</a></li><li><a href="global.html#App">App</a></li><li><a href="global.html#Dashboard">Dashboard</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#SettingsModal">SettingsModal</a></li><li><a href="global.html#Status">Status</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#XP_PER_LEVEL">XP_PER_LEVEL</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getRemainingSeconds">getRemainingSeconds</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategories">normalizeCategories</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
 </nav>
 
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Thu Jul 23 2026 17:05:40 GMT-0500 (Central Daylight Time)
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Wed Jul 29 2026 17:38:04 GMT-0500 (Central Daylight Time)
 </footer>
 
 <script> prettyPrint(); </script>

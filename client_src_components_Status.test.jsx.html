@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JSDoc: Source: client/src/components/Status.test.jsx</title>
+
+    <script src="scripts/prettify/prettify.js"> </script>
+    <script src="scripts/prettify/lang-css.js"> </script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify-tomorrow.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc-default.css">
+</head>
+
+<body>
+
+<div id="main">
+
+    <h1 class="page-title">Source: client/src/components/Status.test.jsx</h1>
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>/**
+ * @file Tests for the Status component's challenge fetching: verifying
+ * the difficulty and category filters are sent to the API, and that a
+ * successfully fetched challenge is displayed.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import Status from "./Status";
+
+vi.mock("@auth0/auth0-react", () => ({
+  useAuth0: () => ({ user: { sub: "user-123" } }),
+}));
+
+describe("Status challenge fetching", () => {
+  beforeEach(() => {
+    class MockAudio {
+      constructor() {
+        this.volume = 1;
+      }
+      play() {
+        return Promise.resolve();
+      }
+    }
+    global.Audio = MockAudio;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows a placeholder when it is not break time", () => {
+    render(&lt;Status isBreakTime={false} />);
+
+    expect(screen.getByText("Not Break Time")).toBeInTheDocument();
+  });
+
+  it("requests a challenge filtered by the selected difficulty", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        title: "Do 10 jumping jacks",
+        description: "Get your heart rate up",
+        xp_reward: 15,
+      }),
+    });
+
+    render(&lt;Status isBreakTime={true} difficulty="Hard" />);
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+    const requestedUrl = global.fetch.mock.calls[0][0];
+    expect(requestedUrl).toContain("difficulty=Hard");
+  });
+
+  it("requests a challenge filtered by a selected category", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        title: "Stretch break",
+        description: "Touch your toes",
+        xp_reward: 5,
+      }),
+    });
+
+    render(&lt;Status isBreakTime={true} categories={["Stretch"]} />);
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+    const requestedUrl = global.fetch.mock.calls[0][0];
+    expect(requestedUrl).toContain("category=Stretch");
+  });
+
+  it("displays the fetched challenge title and description", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        title: "Do 10 jumping jacks",
+        description: "Get your heart rate up",
+        xp_reward: 15,
+      }),
+    });
+
+    render(&lt;Status isBreakTime={true} difficulty="Easy" />);
+
+    expect(
+      await screen.findByText("Do 10 jumping jacks"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Get your heart rate up")).toBeInTheDocument();
+  });
+
+  it("shows an error message and a retry button when the fetch fails", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+
+    render(&lt;Status isBreakTime={true} difficulty="Easy" />);
+
+    expect(
+      await screen.findByText("Couldn't load a challenge"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try Again" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error message when the request throws", async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error("Network down"));
+
+    render(&lt;Status isBreakTime={true} difficulty="Easy" />);
+
+    expect(
+      await screen.findByText("Couldn't load a challenge"),
+    ).toBeInTheDocument();
+  });
+
+  it("retries the fetch and shows the challenge when Try Again succeeds", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          title: "Do 10 jumping jacks",
+          description: "Get your heart rate up",
+          xp_reward: 15,
+        }),
+      });
+
+    render(&lt;Status isBreakTime={true} difficulty="Easy" />);
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Try Again",
+    });
+    fireEvent.click(retryButton);
+
+    expect(
+      await screen.findByText("Do 10 jumping jacks"),
+    ).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+});</code></pre>
+        </article>
+    </section>
+
+
+
+
+</div>
+
+<nav>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#AddChallenge">AddChallenge</a></li><li><a href="global.html#App">App</a></li><li><a href="global.html#Dashboard">Dashboard</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#SettingsModal">SettingsModal</a></li><li><a href="global.html#Status">Status</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#XP_PER_LEVEL">XP_PER_LEVEL</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getRemainingSeconds">getRemainingSeconds</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategories">normalizeCategories</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
+</nav>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Wed Jul 29 2026 17:38:04 GMT-0500 (Central Daylight Time)
+</footer>
+
+<script> prettyPrint(); </script>
+<script src="scripts/linenumber.js"> </script>
+</body>
+</html>

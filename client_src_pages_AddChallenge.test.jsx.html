@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JSDoc: Source: client/src/pages/AddChallenge.test.jsx</title>
+
+    <script src="scripts/prettify/prettify.js"> </script>
+    <script src="scripts/prettify/lang-css.js"> </script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify-tomorrow.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc-default.css">
+</head>
+
+<body>
+
+<div id="main">
+
+    <h1 class="page-title">Source: client/src/pages/AddChallenge.test.jsx</h1>
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>/**
+ * @file Tests for the AddChallenge page: the authentication redirect, a
+ * successful challenge submission, and the error path when the server
+ * rejects the challenge.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import AddChallenge from "./AddChallenge";
+
+const { mockNavigate, mockUseAuth0 } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+  mockUseAuth0: vi.fn(),
+}));
+
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => mockNavigate,
+}));
+
+vi.mock("@auth0/auth0-react", () => ({
+  useAuth0: () => mockUseAuth0(),
+}));
+
+describe("AddChallenge", () => {
+  beforeEach(() => {
+    mockNavigate.mockReset();
+    mockUseAuth0.mockReturnValue({
+      user: { sub: "user-123" },
+      isAuthenticated: true,
+      isLoading: false,
+    });
+    global.alert = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("redirects unauthenticated users to /account", () => {
+    mockUseAuth0.mockReturnValue({
+      user: null,
+      isAuthenticated: false,
+      isLoading: false,
+    });
+
+    render(&lt;AddChallenge />);
+
+    expect(mockNavigate).toHaveBeenCalledWith("/account", { replace: true });
+  });
+
+  it("submits a new challenge and clears the form on success", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 1 }),
+    });
+
+    render(&lt;AddChallenge />);
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Enter the challenge title..."),
+      { target: { value: "Do a lap around the block" } },
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("Enter the challenge description..."),
+      { target: { value: "Walk briskly for 5 minutes" } },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Challenge" }));
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toContain("/api/challenges");
+    const body = JSON.parse(options.body);
+    expect(body).toMatchObject({
+      userId: "user-123",
+      title: "Do a lap around the block",
+      description: "Walk briskly for 5 minutes",
+      difficulty: "Easy",
+      type: "Exercise",
+    });
+
+    await waitFor(() =>
+      expect(global.alert).toHaveBeenCalledWith(
+        "Challenge added successfully!",
+      ),
+    );
+    expect(
+      screen.getByPlaceholderText("Enter the challenge title..."),
+    ).toHaveValue("");
+  });
+
+  it("shows an error alert when the server rejects the challenge", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: "Title is required" }),
+    });
+
+    render(&lt;AddChallenge />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Challenge" }));
+
+    await waitFor(() =>
+      expect(global.alert).toHaveBeenCalledWith(
+        "Failed to add challenge: Title is required",
+      ),
+    );
+  });
+});</code></pre>
+        </article>
+    </section>
+
+
+
+
+</div>
+
+<nav>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#AddChallenge">AddChallenge</a></li><li><a href="global.html#App">App</a></li><li><a href="global.html#Dashboard">Dashboard</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#SettingsModal">SettingsModal</a></li><li><a href="global.html#Status">Status</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#XP_PER_LEVEL">XP_PER_LEVEL</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getRemainingSeconds">getRemainingSeconds</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategories">normalizeCategories</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
+</nav>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Wed Jul 29 2026 17:38:04 GMT-0500 (Central Daylight Time)
+</footer>
+
+<script> prettyPrint(); </script>
+<script src="scripts/linenumber.js"> </script>
+</body>
+</html>

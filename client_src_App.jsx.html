@@ -30,7 +30,7 @@
  * @file Main application shell for Take A Break.
  * @brief Configures routing, authentication guards, and global UI state.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -40,11 +40,13 @@ import {
 import Account from "./pages/Account";
 import Settings from "./pages/Settings";
 import Dashboard from "./pages/Dashboard";
-import Insights from "./pages/Insights";
 import AddChallenge from "./pages/AddChallenge";
+import Stats from "./pages/Stats";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import { useAuth0 } from "@auth0/auth0-react";
+import { normalizeCategories } from "./utils/categories";
+import { getRemainingSeconds } from "./utils/timer";
 
 /**
  * @brief Custom wrapper to protect routes from unauthenticated users.
@@ -79,13 +81,31 @@ function App() {
   const [challengeDifficulty, setChallengeDifficulty] = useState("medium");
   const [challengeCategories, setChallengeCategories] = useState([]);
   const [dark, setDark] = useState(true); // Global theme state
-  const [hasConfigured, setHasConfigured] = useState(true);
+  // hasConfigured starts as null ("unknown") until we've checked the backend
+  // for saved preferences. Starting it at true made the "needs setup"
+  // redirect below unreachable, since every session began already
+  // "configured". null lets the "/" route wait for that check instead of
+  // guessing.
+  const [hasConfigured, setHasConfigured] = useState(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  const timerEndRef = useRef(null);
 
   const { isLoading, error, isAuthenticated, user } = useAuth0();
   const apiBaseUrl = import.meta.env.VITE_API_URL || "";
 
+  /**
+   * Syncs the authenticated Auth0 user to the backend and loads their
+   * saved preferences (session length, challenge difficulty, and
+   * categories) into app state. Runs whenever auth status or the user
+   * changes.
+   */
   useEffect(() => {
+    /**
+     * Upserts the current user in the backend, then fetches and applies
+     * their saved preferences. No-ops if not authenticated.
+     * @returns {Promise&lt;void>}
+     */
     const syncUserToDatabase = async () => {
       if (!isAuthenticated || !user?.sub) return;
 
@@ -108,13 +128,29 @@ function App() {
         if (data.user) {
           // set saved preferences here
           console.log("Fetched user preferences:", data.user);
+          // NOTE: despite the "_minutes" name, this field actually holds
+          // seconds (see Settings.jsx: sessionLengthMinutes is set to
+          // sessionTime * 60 before saving). Consumed here as seconds to
+          // match. Worth renaming on the backend at some point to avoid
+          // confusion, but left as-is here to match the existing API
+          // contract.
           setSessionLength(data.user.session_length_minutes ?? 1800);
           setSeconds(data.user.session_length_minutes ?? 1800);
           setChallengeDifficulty(data.user.challenge_difficulty ?? "medium");
-          setChallengeCategories(data.user.preferred_challenge_types ?? []);
+          setChallengeCategories(
+            normalizeCategories(data.user.preferred_challenge_types),
+          );
+          // A saved session length is our signal that this user has been
+          // through Settings before.
+          setHasConfigured(Boolean(data.user.session_length_minutes));
+        } else {
+          setHasConfigured(false);
         }
       } catch (err) {
         console.error("Failed to sync Auth0 user to backend:", err);
+        // Fail open rather than leaving hasConfigured stuck at null, which
+        // would trap the user on a permanent loading state.
+        setHasConfigured(true);
       }
     };
 
@@ -122,15 +158,37 @@ function App() {
   }, [isAuthenticated, user]);
 
   // Timer side-effect logic (moved safely away from early returns)
+  /**
+   * Drives the countdown while isRunning is true. Computes an absolute
+   * end timestamp once, then polls every 250ms to derive the remaining
+   * seconds from wall-clock time (rather than decrementing a counter),
+   * so the timer stays accurate even if the tab is throttled in the
+   * background. Stops itself once the remaining time hits zero.
+   */
   useEffect(() => {
-    let interval;
-    if (isRunning &amp;&amp; seconds > 0) {
-      interval = setInterval(() => {
-        setSeconds((prev) => prev - 1);
-      }, 1000);
+    if (!isRunning) {
+      timerEndRef.current = null;
+      return;
     }
+
+    timerEndRef.current = Date.now() + seconds * 1000;
+
+    const updateTimer = () => {
+      const remainingSeconds = getRemainingSeconds(timerEndRef.current);
+
+      setSeconds(remainingSeconds);
+
+      if (remainingSeconds === 0) {
+        setIsRunning(false);
+      }
+    };
+
+    updateTimer();
+
+    const interval = setInterval(updateTimer, 250);
+
     return () => clearInterval(interval);
-  }, [isRunning, seconds]);
+  }, [isRunning]);
 
   if (isLoading) {
     return (
@@ -160,16 +218,25 @@ function App() {
           &lt;Route
             path="/"
             element={
-              !hasConfigured ? (
-                &lt;Navigate to="/settings" replace />
-              ) : (
+              !isAuthenticated ? (
+                &lt;Navigate to="/account" replace />
+              ) : hasConfigured === null ? (
+                &lt;div
+                  className="container"
+                  style={{ padding: "2rem", textAlign: "center" }}
+                >
+                  Loading your preferences...
+                &lt;/div>
+              ) : hasConfigured ? (
                 &lt;Navigate to="/dashboard" replace />
+              ) : (
+                &lt;Navigate to="/settings" replace />
               )
             }
           />
 
           {/* Public authentication landing page */}
-          &lt;Route path="/account" element={&lt;Account dark={dark} />} />
+          &lt;Route path="/account" element={&lt;Account />} />
 
           {/* Protected Routes - Wrapping these ensures users must log in first */}
           &lt;Route
@@ -187,10 +254,10 @@ function App() {
           />
 
           &lt;Route
-            path="/insights"
+            path="/stats"
             element={
               &lt;ProtectedRoute>
-                &lt;Insights dark={dark} />
+                &lt;Stats />
               &lt;/ProtectedRoute>
             }
           />
@@ -200,9 +267,7 @@ function App() {
             element={
               &lt;ProtectedRoute>
                 &lt;Dashboard
-                  dark={dark}
                   seconds={seconds}
-                  time={seconds}
                   isRunning={isRunning}
                   setIsRunning={setIsRunning}
                   setSeconds={setSeconds}
@@ -215,7 +280,14 @@ function App() {
             }
           />
 
-          &lt;Route path="/addchallenge" element={&lt;AddChallenge userId={user?.sub} />} />
+          &lt;Route
+            path="/addchallenge"
+            element={
+              &lt;ProtectedRoute>
+                &lt;AddChallenge userId={user?.sub} />
+              &lt;/ProtectedRoute>
+            }
+          />
 
           &lt;Route path="*" element={&lt;Navigate to="/account" replace />} />
         &lt;/Routes>
@@ -228,7 +300,7 @@ function App() {
             sessionLength={sessionLength}
             setSeconds={setSeconds}
             setSessionLength={setSessionLength}
-            setIsRunning={setIsRunning}
+            isRunning={isRunning}
             challengeDifficulty={challengeDifficulty}
             setChallengeDifficulty={setChallengeDifficulty}
             challengeCategories={challengeCategories}
@@ -247,8 +319,7 @@ function App() {
   );
 }
 
-export default App;
-</code></pre>
+export default App;</code></pre>
         </article>
     </section>
 
@@ -258,13 +329,13 @@ export default App;
 </div>
 
 <nav>
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#App">App</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#AddChallenge">AddChallenge</a></li><li><a href="global.html#App">App</a></li><li><a href="global.html#Dashboard">Dashboard</a></li><li><a href="global.html#ProtectedRoute">ProtectedRoute</a></li><li><a href="global.html#SettingsModal">SettingsModal</a></li><li><a href="global.html#Status">Status</a></li><li><a href="global.html#Timer">Timer</a></li><li><a href="global.html#XP_PER_LEVEL">XP_PER_LEVEL</a></li><li><a href="global.html#authMiddleware">authMiddleware</a></li><li><a href="global.html#categoryMap">categoryMap</a></li><li><a href="global.html#getRemainingSeconds">getRemainingSeconds</a></li><li><a href="global.html#getUserIdentifier">getUserIdentifier</a></li><li><a href="global.html#normalizeCategories">normalizeCategories</a></li><li><a href="global.html#normalizeCategory">normalizeCategory</a></li><li><a href="global.html#normalizeDifficulty">normalizeDifficulty</a></li></ul>
 </nav>
 
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Thu Jul 23 2026 17:05:40 GMT-0500 (Central Daylight Time)
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Wed Jul 29 2026 17:38:04 GMT-0500 (Central Daylight Time)
 </footer>
 
 <script> prettyPrint(); </script>
